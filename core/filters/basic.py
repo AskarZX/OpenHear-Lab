@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from core.audio.validation import ensure_audio_block
+
 
 @dataclass(slots=True)
 class LowPassFilter:
@@ -15,7 +17,7 @@ class LowPassFilter:
     _previous: np.ndarray | None = field(default=None, init=False, repr=False)
 
     def process(self, block: np.ndarray, sample_rate: int) -> np.ndarray:
-        audio = np.asarray(block, dtype=np.float32)
+        audio = ensure_audio_block(block)
         alpha = self._alpha(sample_rate)
         output = np.empty_like(audio, dtype=np.float32)
         previous = self._initial_state(audio)
@@ -27,6 +29,9 @@ class LowPassFilter:
         self._previous = np.array(previous, dtype=np.float32, copy=True)
         return output
 
+    def reset(self) -> None:
+        self._previous = None
+
     def _initial_state(self, audio: np.ndarray) -> np.ndarray:
         if self._previous is not None:
             return self._previous
@@ -34,6 +39,8 @@ class LowPassFilter:
         return np.zeros(shape, dtype=np.float32)
 
     def _alpha(self, sample_rate: int) -> float:
+        if sample_rate <= 1:
+            raise ValueError("sample_rate must be greater than 1.")
         cutoff = min(max(self.cutoff_hz, 1.0), sample_rate / 2 - 1.0)
         rc = 1.0 / (2.0 * np.pi * cutoff)
         dt = 1.0 / sample_rate
@@ -49,7 +56,7 @@ class HighPassFilter:
     _previous_output: np.ndarray | None = field(default=None, init=False, repr=False)
 
     def process(self, block: np.ndarray, sample_rate: int) -> np.ndarray:
-        audio = np.asarray(block, dtype=np.float32)
+        audio = ensure_audio_block(block)
         alpha = self._alpha(sample_rate)
         output = np.empty_like(audio, dtype=np.float32)
         previous_input, previous_output = self._initial_state(audio)
@@ -64,6 +71,10 @@ class HighPassFilter:
         self._previous_output = np.array(previous_output, dtype=np.float32, copy=True)
         return output
 
+    def reset(self) -> None:
+        self._previous_input = None
+        self._previous_output = None
+
     def _initial_state(self, audio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         shape = audio.shape[1:] if audio.ndim > 1 else ()
         if self._previous_input is None:
@@ -73,6 +84,8 @@ class HighPassFilter:
         return self._previous_input, self._previous_output
 
     def _alpha(self, sample_rate: int) -> float:
+        if sample_rate <= 1:
+            raise ValueError("sample_rate must be greater than 1.")
         cutoff = min(max(self.cutoff_hz, 1.0), sample_rate / 2 - 1.0)
         rc = 1.0 / (2.0 * np.pi * cutoff)
         dt = 1.0 / sample_rate

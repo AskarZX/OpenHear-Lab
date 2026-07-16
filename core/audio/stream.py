@@ -7,6 +7,8 @@ from typing import Callable
 
 import numpy as np
 
+from core.audio.validation import ensure_audio_block
+
 AudioCallback = Callable[[np.ndarray], np.ndarray]
 
 
@@ -18,6 +20,14 @@ class StreamConfig:
     block_size: int = 256
     channels: int = 1
     dtype: str = "float32"
+
+    def __post_init__(self) -> None:
+        if self.sample_rate <= 0:
+            raise ValueError("sample_rate must be positive.")
+        if self.block_size <= 0:
+            raise ValueError("block_size must be positive.")
+        if self.channels <= 0:
+            raise ValueError("channels must be positive.")
 
 
 class RealTimeAudioEngine:
@@ -49,7 +59,7 @@ class RealTimeAudioEngine:
             if status:
                 print(status)
 
-            processed = self.processor(np.asarray(indata, dtype=np.float32))
+            processed = self.processor(ensure_audio_block(indata, name="indata"))
             outdata[:] = self._fit_block(processed, frames)
 
         self._stream = sd.Stream(
@@ -78,7 +88,7 @@ class RealTimeAudioEngine:
         self.stop()
 
     def _fit_block(self, block: np.ndarray, frames: int) -> np.ndarray:
-        output = np.asarray(block, dtype=np.float32)
+        output = ensure_audio_block(block)
         if output.ndim == 1:
             output = output[:, np.newaxis]
         expected_shape = (frames, self.config.channels)
@@ -90,4 +100,3 @@ class RealTimeAudioEngine:
         channel_count = min(self.config.channels, output.shape[1])
         fitted[:frame_count, :channel_count] = output[:frame_count, :channel_count]
         return fitted
-
